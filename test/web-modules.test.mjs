@@ -69,7 +69,7 @@ test("bindVirtualButtons maps pointer state to emulator input and can detach", (
   const classList = new Set();
   const captured = new Set();
   const button = {
-    dataset: { key: "a" },
+    dataset: { key: "isPressingA" },
     classList: {
       add(value) {
         classList.add(value);
@@ -130,7 +130,7 @@ test("bindDirectionalPads supports press-and-slide direction control", () => {
       }
     }
   });
-  const buttons = new Map(["up", "down", "left", "right"].map((key) => [key, buttonFor(key)]));
+  const buttons = new Map(["isPressingUp", "isPressingDown", "isPressingLeft", "isPressingRight"].map((key) => [key, buttonFor(key)]));
   const pad = {
     querySelector(selector) {
       const key = selector.match(/"(.+)"/)[1];
@@ -172,13 +172,13 @@ test("bindDirectionalPads supports press-and-slide direction control", () => {
   events.get("pointerdown")(right);
   assert.equal(right.prevented, true);
   assert.equal(input.isPressingRight, true);
-  assert.equal(classStates.has("right"), true);
+  assert.equal(classStates.has("isPressingRight"), true);
 
   events.get("pointermove")(event(60, 115));
   assert.equal(input.isPressingRight, false);
   assert.equal(input.isPressingDown, true);
-  assert.equal(classStates.has("right"), false);
-  assert.equal(classStates.has("down"), true);
+  assert.equal(classStates.has("isPressingRight"), false);
+  assert.equal(classStates.has("isPressingDown"), true);
 
   events.get("pointerup")(event(60, 115));
   assert.equal(input.isPressingDown, false);

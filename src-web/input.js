@@ -1,11 +1,4 @@
-import { CONTROL_BINDINGS, KEYBOARD_BINDINGS } from "./constants.js";
-
-function setInputState(input, bindings, control, pressed) {
-  const prop = bindings[control];
-  if (!prop) return false;
-  input[prop] = pressed;
-  return true;
-}
+import { KEYBOARD_BINDINGS } from "./constants.js";
 
 function safelyCapturePointer(element, event) {
   if (event.pointerId == null || typeof element.setPointerCapture !== "function") return;
@@ -26,26 +19,26 @@ function safelyReleasePointer(element, event) {
   }
 }
 
-export function bindVirtualButtons({ root = document, input, bindings = CONTROL_BINDINGS, onInputStart = () => {} }) {
+export function bindVirtualButtons({ root = document, input, onInputStart = () => {} }) {
   const unbind = [];
 
   root.querySelectorAll("[data-key]").forEach((button) => {
     if (typeof button.closest === "function" && button.closest("[data-dpad]")) return;
 
-    const control = button.dataset.key;
-    if (!bindings[control]) return;
+    const prop = button.dataset.key;
+    if (!prop) return;
 
     const press = (event) => {
       event.preventDefault();
       safelyCapturePointer(button, event);
-      setInputState(input, bindings, control, true);
+      input[prop] = true;
       onInputStart();
       button.classList.add("active");
     };
     const release = (event) => {
       event.preventDefault();
       safelyReleasePointer(button, event);
-      setInputState(input, bindings, control, false);
+      input[prop] = false;
       button.classList.remove("active");
     };
 
@@ -67,60 +60,60 @@ export function bindVirtualButtons({ root = document, input, bindings = CONTROL_
   };
 }
 
-export function bindDirectionalPads({ root = document, input, bindings = CONTROL_BINDINGS, onInputStart = () => {} }) {
+export function bindDirectionalPads({ root = document, input, onInputStart = () => {} }) {
   const unbind = [];
-  const directions = ["up", "down", "left", "right"];
+  const directions = ["isPressingUp", "isPressingDown", "isPressingLeft", "isPressingRight"];
 
   root.querySelectorAll("[data-dpad]").forEach((pad) => {
-    let activeControl = null;
+    let activeProp = null;
     let activePointerId = null;
 
-    const buttons = new Map(directions.map((control) => [control, pad.querySelector(`[data-key="${control}"]`)]));
-    const setActiveControl = (control) => {
+    const buttons = new Map(directions.map((prop) => [prop, pad.querySelector(`[data-key="${prop}"]`)]));
+    const setActiveProp = (prop) => {
       directions.forEach((direction) => {
-        setInputState(input, bindings, direction, direction === control);
-        buttons.get(direction)?.classList.toggle("active", direction === control);
+        input[direction] = direction === prop;
+        buttons.get(direction)?.classList.toggle("active", direction === prop);
       });
-      activeControl = control;
+      activeProp = prop;
     };
-    const clearActiveControl = () => {
+    const clearActiveProp = () => {
       directions.forEach((direction) => {
-        setInputState(input, bindings, direction, false);
+        input[direction] = false;
         buttons.get(direction)?.classList.remove("active");
       });
-      activeControl = null;
+      activeProp = null;
     };
-    const controlFromPointer = (event) => {
+    const propFromPointer = (event) => {
       const rect = pad.getBoundingClientRect();
       const x = event.clientX - rect.left - rect.width / 2;
       const y = event.clientY - rect.top - rect.height / 2;
-      if (Math.abs(x) > Math.abs(y)) return x < 0 ? "left" : "right";
-      if (Math.abs(y) > 0) return y < 0 ? "up" : "down";
-      return activeControl;
+      if (Math.abs(x) > Math.abs(y)) return x < 0 ? "isPressingLeft" : "isPressingRight";
+      if (Math.abs(y) > 0) return y < 0 ? "isPressingUp" : "isPressingDown";
+      return activeProp;
     };
     const isActivePointer = (event) => activePointerId != null && (event.pointerId == null || event.pointerId === activePointerId);
     const press = (event) => {
-      const control = controlFromPointer(event);
-      if (!control) return;
+      const prop = propFromPointer(event);
+      if (!prop) return;
       activePointerId = event.pointerId ?? 0;
       event.preventDefault();
       safelyCapturePointer(pad, event);
-      setActiveControl(control);
+      setActiveProp(prop);
       onInputStart();
     };
     const move = (event) => {
       if (!isActivePointer(event)) return;
-      const control = controlFromPointer(event);
-      if (!control) return;
+      const prop = propFromPointer(event);
+      if (!prop) return;
       event.preventDefault();
-      setActiveControl(control);
+      setActiveProp(prop);
     };
     const release = (event) => {
       if (!isActivePointer(event)) return;
       event.preventDefault();
       safelyReleasePointer(pad, event);
       activePointerId = null;
-      clearActiveControl();
+      clearActiveProp();
     };
 
     pad.addEventListener("pointerdown", press);
@@ -131,7 +124,7 @@ export function bindDirectionalPads({ root = document, input, bindings = CONTROL
 
     unbind.push(() => {
       activePointerId = null;
-      clearActiveControl();
+      clearActiveProp();
       pad.removeEventListener("pointerdown", press);
       pad.removeEventListener("pointermove", move);
       pad.removeEventListener("pointerup", release);
@@ -148,7 +141,6 @@ export function bindDirectionalPads({ root = document, input, bindings = CONTROL
 export function bindKeyboardControls({
   root = document,
   input,
-  bindings = CONTROL_BINDINGS,
   keyboardBindings = KEYBOARD_BINDINGS,
   onInputStart = () => {}
 }) {
@@ -156,21 +148,21 @@ export function bindKeyboardControls({
 
   const press = (event) => {
     const keyId = event.code || event.key;
-    const control = keyboardBindings[keyId];
-    if (!control) return;
+    const prop = keyboardBindings[keyId];
+    if (!prop) return;
     event.preventDefault();
     activeCodes.add(keyId);
-    setInputState(input, bindings, control, true);
+    input[prop] = true;
     onInputStart();
   };
 
   const release = (event) => {
     const keyId = event.code || event.key;
-    const control = keyboardBindings[keyId];
-    if (!control) return;
+    const prop = keyboardBindings[keyId];
+    if (!prop) return;
     event.preventDefault();
     activeCodes.delete(keyId);
-    setInputState(input, bindings, control, false);
+    input[prop] = false;
   };
 
   root.addEventListener("keydown", press);
@@ -178,8 +170,8 @@ export function bindKeyboardControls({
 
   return () => {
     activeCodes.forEach((code) => {
-      const control = keyboardBindings[code];
-      setInputState(input, bindings, control, false);
+      const prop = keyboardBindings[code];
+      if (prop) input[prop] = false;
     });
     activeCodes.clear();
     root.removeEventListener("keydown", press);
