@@ -1,4 +1,5 @@
 import roomsJson from "./levels.json" with { type: "json" };
+import tileArtJson from "./tile-art.json" with { type: "json" };
 
 export const LEVEL_COUNT = roomsJson.length;
 export const SCREEN_TILES_W = 20;
@@ -85,6 +86,26 @@ function drawPixelPattern(ctx, x, y, rows, color = PALETTE.ink) {
     const row = rows[py];
     for (let px = 0; px < row.length; px += 1) {
       if (row[px] !== " ") ctx.fillRect(x + px, y + py, 1, 1);
+    }
+  }
+}
+
+/* Tile art decoded from the shared ROM bg_tiles[] (see tools/dump-tiles.c).
+ * Index matches the GB tile index, so the ROM and the debug viewer cannot
+ * drift the way they did when both sides hand-typed the same pattern. */
+const TILE_ART_PIXELS = new Map(tileArtJson.tiles.map((tile) => [tile.index, tile.pixels]));
+const TILE_ART_PALETTE = [PALETTE.white, PALETTE.light, PALETTE.mid, PALETTE.ink];
+
+function drawArtTile(ctx, tileIndex, x, y) {
+  const pixels = TILE_ART_PIXELS.get(tileIndex);
+  if (!pixels) return;
+  for (let py = 0; py < pixels.length; py += 1) {
+    const row = pixels[py];
+    for (let px = 0; px < row.length; px += 1) {
+      const color = row[px];
+      if (color === 0) continue;
+      ctx.fillStyle = TILE_ART_PALETTE[color];
+      ctx.fillRect(x + px, y + py, 1, 1);
     }
   }
 }
@@ -222,20 +243,13 @@ function drawTile(ctx, tile, x, y, switchOn = true) {
     ctx.fillRect(x + 4, y + 5, 3, 1);
     return;
   }
-  if (tile === TILE.COIN || tile === TILE.KEY || tile === TILE.BUBBLE) {
-    if (tile === TILE.KEY) {
-      drawPixelPattern(ctx, x, y, [
-        " ###    ",
-        "#   #   ",
-        "#   #   ",
-        " ###    ",
-        "  #     ",
-        "  #     ",
-        "  ###   ",
-        "  #     "
-      ]);
-      return;
-    }
+  if (tile === TILE.COIN || tile === TILE.KEY) {
+    /* KEY and COIN mirror the ROM bg_tiles[] bytes via tile-art.json. */
+    drawArtTile(ctx, tile, x, y);
+    return;
+  }
+  if (tile === TILE.BUBBLE) {
+    /* Stylized debug render, not a byte-mirror of the ROM tile. */
     drawPixelPattern(ctx, x, y, [
       "        ",
       "   ##   ",
@@ -280,6 +294,7 @@ function drawTile(ctx, tile, x, y, switchOn = true) {
     return;
   }
   if (tile === TILE.ARROW_D || tile === TILE.ARROW_R) {
+    /* Stylized debug renders, not byte-mirrors of the ROM arrow tiles. */
     if (tile === TILE.ARROW_D) {
       drawPixelPattern(ctx, x, y, [
         "        ",
@@ -305,6 +320,7 @@ function drawTile(ctx, tile, x, y, switchOn = true) {
 }
 
 function drawDebugPlayer(ctx, x, y) {
+  /* Stylized debug render, not a byte-mirror of the ROM player sprite. */
   drawPixelPattern(ctx, x, y, [
     "  ###   ",
     "  ###   ",

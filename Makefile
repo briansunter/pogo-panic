@@ -4,15 +4,17 @@ LCC := $(GBDK_HOME)/bin/lcc
 PROJECT := pocket-pogo-panic
 ROM := dist/$(PROJECT).gb
 WEB_ROM := public/roms/$(PROJECT).gb
-SRC := src-rom/main.c src-rom/game-logic.c
+SRC := src-rom/main.c src-rom/game-logic.c src-rom/tile-art.c
 
 LCCFLAGS := -Wm-ynPOGO_PANIC -Wm-yt0x03 -Wm-yo4 -Wm-ya1
 DUMP_BIN := test-artifacts/dump-levels
 LEVELS_JSON := src-web/levels.json
+DUMP_TILES_BIN := test-artifacts/dump-tiles
+TILES_JSON := src-web/tile-art.json
 
 .PHONY: all clean check-gbdk debug
 
-all: $(WEB_ROM) $(LEVELS_JSON)
+all: $(WEB_ROM) $(LEVELS_JSON) $(TILES_JSON)
 
 check-gbdk:
 	@test -x "$(LCC)" || (echo "GBDK lcc not found at $(LCC). Run npm run setup:gbdk first." && exit 1)
@@ -49,3 +51,13 @@ $(LEVELS_JSON): $(DUMP_BIN)
 
 .PHONY: levels
 levels: $(LEVELS_JSON)
+
+$(DUMP_TILES_BIN): tools/dump-tiles.c src-rom/tile-art.c src-rom/tile-art.h
+	@mkdir -p test-artifacts
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ tools/dump-tiles.c src-rom/tile-art.c
+
+$(TILES_JSON): $(DUMP_TILES_BIN)
+	$(DUMP_TILES_BIN) > $(TILES_JSON)
+
+.PHONY: tiles
+tiles: $(TILES_JSON)
