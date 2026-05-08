@@ -3,7 +3,16 @@ import { test } from "node:test";
 
 import { createCanvasScreen, createPocketPogoRunner } from "../src-web/emulator-runner.js";
 import { bindDirectionalPads, bindKeyboardControls, bindVirtualButtons } from "../src-web/input.js";
-import { generateAdventureLevel, generateAdventureLevels, LEVEL_COUNT, TILE, TILE_PX } from "../src-web/level-debug.js";
+import {
+  generateAdventureLevel,
+  generateAdventureLevels,
+  LEVEL_COUNT,
+  TILE,
+  TILE_PX,
+  tileIsDanger,
+  tileIsMechanic,
+  tileIsSolid
+} from "../src-web/level-debug.js";
 import { base64ToBuffer, bufferToBase64, createSaveStore } from "../src-web/save-store.js";
 
 function memoryStorage(initial = {}) {
@@ -365,26 +374,8 @@ test("Pocket Pogo runner owns emulator boot ordering behind one interface", asyn
   assert.deepEqual(calls.at(-1), ["render", "frame"]);
 });
 
-const AUDIT_SOLIDS = new Set([
-  TILE.SOLID,
-  TILE.CRACK,
-  TILE.SPRING,
-  TILE.SWITCH,
-  TILE.CONV_L,
-  TILE.CONV_R,
-  TILE.MOVING,
-  TILE.ROCK,
-  TILE.WALL
-]);
-
-function auditSolid(tile, switchOn) {
-  if (tile === TILE.TOGGLE) return switchOn;
-  return AUDIT_SOLIDS.has(tile);
-}
-
-function auditDanger(tile) {
-  return tile === TILE.SPIKE || tile === TILE.WATER;
-}
+const auditSolid = tileIsSolid;
+const auditDanger = tileIsDanger;
 
 function auditOneTilePocket(room, x, y, switchOn) {
   const tile = room.stage[y][x];
@@ -594,19 +585,6 @@ test("non-tutorial adventure rooms use upper routes and world mechanics", () => 
     TILE.ROCK,
     TILE.TOGGLE_OFF
   ]);
-  const mechanicTiles = new Set([
-    TILE.SPRING,
-    TILE.SWITCH,
-    TILE.TOGGLE,
-    TILE.FAN_L,
-    TILE.FAN_R,
-    TILE.CONV_L,
-    TILE.CONV_R,
-    TILE.MOVING,
-    TILE.CRACK,
-    TILE.BUBBLE,
-    TILE.ROCK
-  ]);
   const mechanicTotals = new Map();
 
   for (const room of levels) {
@@ -623,7 +601,7 @@ test("non-tutorial adventure rooms use upper routes and world mechanics", () => 
           minY = Math.min(minY, y);
           maxY = Math.max(maxY, y);
         }
-        if (mechanicTiles.has(tile)) mechanicCount += 1;
+        if (tileIsMechanic(tile)) mechanicCount += 1;
       }
     }
 

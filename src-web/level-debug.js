@@ -1,4 +1,5 @@
 import roomsJson from "./levels.json" with { type: "json" };
+import tileTableJson from "./tile-table.json" with { type: "json" };
 
 export const LEVEL_COUNT = roomsJson.length;
 export const SCREEN_TILES_W = 20;
@@ -29,6 +30,38 @@ export const TILE = Object.freeze({
   ARROW_R: 20,
   WALL: 21
 });
+
+const TILE_CATEGORY_FLAG = tileTableJson.flags;
+const TILE_FLAGS_BY_ID = (() => {
+  const flags = new Uint8Array(tileTableJson.count);
+  for (const row of tileTableJson.tiles) flags[row.id] = row.flags;
+  return flags;
+})();
+
+function tileHasFlag(tile, flag) {
+  return tile >= 0 && tile < TILE_FLAGS_BY_ID.length && (TILE_FLAGS_BY_ID[tile] & flag) !== 0;
+}
+
+export function tileIsSolid(tile, switchOn = true) {
+  if (tile === TILE.TOGGLE) return Boolean(switchOn);
+  return tileHasFlag(tile, TILE_CATEGORY_FLAG.solid);
+}
+
+export function tileIsDanger(tile) {
+  return tileHasFlag(tile, TILE_CATEGORY_FLAG.danger);
+}
+
+export function tileIsMechanic(tile) {
+  return tileHasFlag(tile, TILE_CATEGORY_FLAG.mechanic);
+}
+
+export function tileIsPlatform(tile) {
+  return tileHasFlag(tile, TILE_CATEGORY_FLAG.platform);
+}
+
+export function tileIsPocketSolid(tile) {
+  return tileHasFlag(tile, TILE_CATEGORY_FLAG.pocketSolid);
+}
 
 const WORLD_NAMES = ["Groove", "Switch", "Drift", "Motion", "Gauntlet"];
 const PALETTE = {

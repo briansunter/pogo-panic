@@ -9,10 +9,11 @@ SRC := src-rom/main.c src-rom/game-logic.c
 LCCFLAGS := -Wm-ynPOGO_PANIC -Wm-yt0x03 -Wm-yo4 -Wm-ya1
 DUMP_BIN := test-artifacts/dump-levels
 LEVELS_JSON := src-web/levels.json
+TILE_TABLE_JSON := src-web/tile-table.json
 
 .PHONY: all clean check-gbdk debug
 
-all: $(WEB_ROM) $(LEVELS_JSON)
+all: $(WEB_ROM) $(LEVELS_JSON) $(TILE_TABLE_JSON)
 
 check-gbdk:
 	@test -x "$(LCC)" || (echo "GBDK lcc not found at $(LCC). Run npm run setup:gbdk first." && exit 1)
@@ -45,7 +46,9 @@ $(DUMP_BIN): tools/dump-levels.c src-rom/game-logic.c src-rom/game-logic.h
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ tools/dump-levels.c src-rom/game-logic.c
 
 $(LEVELS_JSON): $(DUMP_BIN)
-	$(DUMP_BIN) > $(LEVELS_JSON)
+	$(DUMP_BIN) $(TILE_TABLE_JSON) > $(LEVELS_JSON)
+
+$(TILE_TABLE_JSON): $(LEVELS_JSON)
 
 .PHONY: levels
-levels: $(LEVELS_JSON)
+levels: $(LEVELS_JSON) $(TILE_TABLE_JSON)

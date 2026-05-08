@@ -14,31 +14,34 @@
 /* the tile id.                                                        */
 /* ------------------------------------------------------------------ */
 
+#define TF_SOLID_PLATFORM (TILEF_SOLID | TILEF_PLATFORM | TILEF_POCKET_SOLID)
+#define TF_SOLID_PLATFORM_MECH (TF_SOLID_PLATFORM | TILEF_MECHANIC)
+
 const TileBehavior tile_table[TILE_COUNT] = {
-    /* T_EMPTY        */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_SOLID        */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
-    /* T_CRACK        */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 1 },
-    /* T_SPRING       */ { TILEF_SOLID,  BOUNCE_SPRING, BOUNCE_SPRING_SHORT, 0,        0,                0, 0 },
-    /* T_SPIKE        */ { TILEF_DANGER, 0,             0,                   0,        0,                0, 0 },
-    /* T_COIN         */ { 0,            0,             0,                   0,        EVENT_COIN + 1,   1, 0 },
-    /* T_KEY          */ { 0,            0,             0,                   0,        EVENT_KEY + 1,   1, 0 },
-    /* T_EXIT         */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_SWITCH       */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
-    /* T_TOGGLE       */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
-    /* T_FAN_L        */ { 0,            0,             0,                   -3,       0,                0, 0 },
-    /* T_FAN_R        */ { 0,            0,             0,                   3,        0,                0, 0 },
-    /* T_CONV_L       */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        -FIX(1),  0,                0, 0 },
-    /* T_CONV_R       */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        FIX(1),   0,                0, 0 },
-    /* T_WATER        */ { TILEF_DANGER, 0,             0,                   0,        0,                0, 0 },
-    /* T_BUBBLE       */ { 0,            0,             0,                   0,        EVENT_BUBBLE + 1, 1, 0 },
-    /* T_MOVING       */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
-    /* T_ROCK         */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 1 },
-    /* T_TOGGLE_OFF   */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_ARROW_D      */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_ARROW_R      */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_WALL         */ { TILEF_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
-    /* T_TITLE_SHADOW */ { 0,            0,             0,                   0,        0,                0, 0 },
-    /* T_TITLE_FILL   */ { 0,            0,             0,                   0,        0,                0, 0 }
+    /* T_EMPTY        */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_SOLID        */ { TF_SOLID_PLATFORM,                                  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
+    /* T_CRACK        */ { TF_SOLID_PLATFORM_MECH,                             BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 1 },
+    /* T_SPRING       */ { TILEF_SOLID | TILEF_MECHANIC | TILEF_POCKET_SOLID,  BOUNCE_SPRING, BOUNCE_SPRING_SHORT, 0,        0,                0, 0 },
+    /* T_SPIKE        */ { TILEF_DANGER,                                       0,             0,                   0,        0,                0, 0 },
+    /* T_COIN         */ { 0,                                                  0,             0,                   0,        EVENT_COIN + 1,   1, 0 },
+    /* T_KEY          */ { 0,                                                  0,             0,                   0,        EVENT_KEY + 1,   1, 0 },
+    /* T_EXIT         */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_SWITCH       */ { TILEF_SOLID | TILEF_MECHANIC | TILEF_POCKET_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
+    /* T_TOGGLE       */ { TF_SOLID_PLATFORM_MECH,                             BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
+    /* T_FAN_L        */ { TILEF_MECHANIC,                                     0,             0,                   -3,       0,                0, 0 },
+    /* T_FAN_R        */ { TILEF_MECHANIC,                                     0,             0,                   3,        0,                0, 0 },
+    /* T_CONV_L       */ { TF_SOLID_PLATFORM_MECH,                             BOUNCE_NORMAL, BOUNCE_SHORT,        -FIX(1),  0,                0, 0 },
+    /* T_CONV_R       */ { TF_SOLID_PLATFORM_MECH,                             BOUNCE_NORMAL, BOUNCE_SHORT,        FIX(1),   0,                0, 0 },
+    /* T_WATER        */ { TILEF_DANGER,                                       0,             0,                   0,        0,                0, 0 },
+    /* T_BUBBLE       */ { TILEF_MECHANIC,                                     0,             0,                   0,        EVENT_BUBBLE + 1, 1, 0 },
+    /* T_MOVING       */ { TF_SOLID_PLATFORM_MECH,                             BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
+    /* T_ROCK         */ { TILEF_SOLID | TILEF_MECHANIC | TILEF_POCKET_SOLID,  BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 1 },
+    /* T_TOGGLE_OFF   */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_ARROW_D      */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_ARROW_R      */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_WALL         */ { TILEF_SOLID | TILEF_POCKET_SOLID,                   BOUNCE_NORMAL, BOUNCE_SHORT,        0,        0,                0, 0 },
+    /* T_TITLE_SHADOW */ { 0,                                                  0,             0,                   0,        0,                0, 0 },
+    /* T_TITLE_FILL   */ { 0,                                                  0,             0,                   0,        0,                0, 0 }
 };
 
 /* ------------------------------------------------------------------ */
@@ -228,6 +231,18 @@ uint8_t is_danger_tile(uint8_t t) {
     return tile_has_flag(t, TILEF_DANGER);
 }
 
+uint8_t tile_is_mechanic(uint8_t t) {
+    return tile_has_flag(t, TILEF_MECHANIC);
+}
+
+uint8_t tile_is_platform(uint8_t t) {
+    return tile_has_flag(t, TILEF_PLATFORM);
+}
+
+uint8_t tile_is_pocket_solid(uint8_t t) {
+    return tile_has_flag(t, TILEF_POCKET_SOLID);
+}
+
 uint8_t tile_at_fixed(int16_t fx, int16_t fy) {
     int16_t px;
     int16_t py;
@@ -348,19 +363,6 @@ static void clear_if_platform(uint8_t x, uint8_t y) {
     }
 }
 
-static uint8_t is_pocket_wall(uint8_t tile) {
-    return (uint8_t)(tile == T_SOLID ||
-                     tile == T_CRACK ||
-                     tile == T_SPRING ||
-                     tile == T_SWITCH ||
-                     tile == T_TOGGLE ||
-                     tile == T_CONV_L ||
-                     tile == T_CONV_R ||
-                     tile == T_MOVING ||
-                     tile == T_ROCK ||
-                     tile == T_WALL);
-}
-
 void soften_exit(void) {
     clear_if_danger(15, 16);
     clear_if_danger(16, 16);
@@ -393,9 +395,9 @@ void fill_one_tile_pockets(void) {
         for (x = 1; x < 19u; x++) {
             tile = stage[y][x];
             if ((tile == T_EMPTY || tile == T_COIN || tile == T_ARROW_D || tile == T_ARROW_R) &&
-                is_pocket_wall(stage[(uint8_t)(y + 1u)][x]) &&
-                is_pocket_wall(stage[y][(uint8_t)(x - 1u)]) &&
-                is_pocket_wall(stage[y][(uint8_t)(x + 1u)])) {
+                tile_is_pocket_solid(stage[(uint8_t)(y + 1u)][x]) &&
+                tile_is_pocket_solid(stage[y][(uint8_t)(x - 1u)]) &&
+                tile_is_pocket_solid(stage[y][(uint8_t)(x + 1u)])) {
                 stage[y][x] = T_SOLID;
             }
         }
