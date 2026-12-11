@@ -17,8 +17,8 @@
 static void emit_stage_row(uint8_t y, uint8_t last_row) {
     uint8_t x;
     printf("      [");
-    for (x = 0; x < SCREEN_TILES_W; x++) {
-        printf("%u%s", (unsigned)stage[y][x], x + 1 == SCREEN_TILES_W ? "" : ",");
+    for (x = 0; x < MAP_W; x++) {
+        printf("%u%s", (unsigned)stage[y][x], x + 1 == MAP_W ? "" : ",");
     }
     printf("]%s\n", last_row ? "" : ",");
 }
@@ -54,8 +54,8 @@ static void emit_room(uint8_t lvl) {
     }
     printf(",\n");
     printf("    \"stage\": [\n");
-    for (y = 0; y < SCREEN_TILES_H; y++) {
-        emit_stage_row(y, (uint8_t)(y + 1u == SCREEN_TILES_H));
+    for (y = 0; y < MAP_H; y++) {
+        emit_stage_row(y, (uint8_t)(y + 1u == MAP_H));
     }
     printf("    ],\n");
     printf("    \"enemies\": [");

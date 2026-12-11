@@ -506,7 +506,8 @@ test("debug level generator exposes all adventure rooms with goals", () => {
     const flat = room.stage.flat();
     assert.ok(flat.includes(TILE.KEY), `level ${room.level + 1} should include a key`);
     assert.ok(flat.includes(TILE.EXIT), `level ${room.level + 1} should include an exit`);
-    assert.equal(room.stage[2][0], TILE.WALL, `level ${room.level + 1} should render boundary walls separately`);
+    assert.equal(room.stage[0][0], TILE.WALL, `level ${room.level + 1} should render boundary walls separately`);
+    assert.ok(room.stage[0].length > 20, `level ${room.level + 1} should scroll wider than one screen`);
     assert.ok(
       flat.includes(TILE.SOLID) ||
         flat.includes(TILE.CRACK) ||
@@ -516,11 +517,13 @@ test("debug level generator exposes all adventure rooms with goals", () => {
         flat.includes(TILE.MOVING),
       `level ${room.level + 1} should include jumpable platforms`
     );
-    assert.equal(room.stage[16][18], TILE.EXIT, `level ${room.level + 1} should keep the exit visible`);
-    assert.notEqual(room.stage[16][15], TILE.SPIKE, `level ${room.level + 1} should keep spikes off the exit pocket`);
-    assert.notEqual(room.stage[16][15], TILE.WATER, `level ${room.level + 1} should keep water off the exit pocket`);
-    assert.notEqual(room.stage[16][17], TILE.SPIKE, `level ${room.level + 1} should keep spikes off the exit approach`);
-    assert.notEqual(room.stage[16][17], TILE.WATER, `level ${room.level + 1} should keep water off the exit approach`);
+    const exitY = room.stage.length - 2;
+    const exitX = room.stage[0].length - 2;
+    assert.equal(room.stage[exitY][exitX], TILE.EXIT, `level ${room.level + 1} should keep the exit at the right end`);
+    assert.notEqual(room.stage[exitY][exitX - 1], TILE.SPIKE, `level ${room.level + 1} should keep spikes off the exit pocket`);
+    assert.notEqual(room.stage[exitY][exitX - 1], TILE.WATER, `level ${room.level + 1} should keep water off the exit pocket`);
+    assert.notEqual(room.stage[exitY][exitX - 2], TILE.SPIKE, `level ${room.level + 1} should keep spikes off the exit approach`);
+    assert.notEqual(room.stage[exitY][exitX - 2], TILE.WATER, `level ${room.level + 1} should keep water off the exit approach`);
   }
 });
 
@@ -737,7 +740,7 @@ test("switch world rooms require turning routes on", () => {
 
   for (const room of levels) {
     assert.equal(room.switchOn, false, `level ${room.level + 1} should start with toggle routes off`);
-    assert.equal(room.stage[14][4], TILE.SWITCH, `level ${room.level + 1} should put the first switch on the starter lane`);
+    assert.ok(room.stage.flat().includes(TILE.SWITCH), `level ${room.level + 1} should put a switch on the course`);
     assert.ok(room.stage.flat().includes(TILE.TOGGLE), `level ${room.level + 1} should route across toggle platforms`);
   }
 });
@@ -748,7 +751,7 @@ test("mixed world combines switch routes with other mechanics", () => {
   for (const room of levels) {
     const flat = room.stage.flat();
     assert.equal(room.switchOn, false, `level ${room.level + 1} should begin with mixed-world toggle routes off`);
-    assert.equal(room.stage[14][4], TILE.SWITCH, `level ${room.level + 1} should expose a starter switch`);
+    assert.ok(room.stage.flat().includes(TILE.SWITCH), `level ${room.level + 1} should expose a starter switch`);
     assert.ok(flat.includes(TILE.TOGGLE), `level ${room.level + 1} should use toggles as part of the route`);
     assert.ok(
       flat.includes(TILE.ROCK) ||
@@ -762,23 +765,13 @@ test("mixed world combines switch routes with other mechanics", () => {
   }
 });
 
-test("spring tutorial uses a lower catch ledge", () => {
-  const room = generateAdventureLevel(4);
-  assert.equal(room.stage[14][6], TILE.SPRING);
-  assert.equal(room.stage[15][5], TILE.EMPTY);
-  assert.equal(room.stage[7][10], TILE.SOLID);
-  assert.equal(room.stage[11][8], TILE.SOLID);
-  assert.equal(room.stage[11][12], TILE.SOLID);
-  assert.equal(room.stage[10][11], TILE.KEY);
-});
-
-test("crack tutorial uses a low-bounce gate instead of a repeated climb", () => {
-  const room = generateAdventureLevel(1);
-  assert.equal(room.stage[13][9], TILE.KEY);
-  assert.equal(room.stage[14][9], TILE.SOLID);
-  assert.equal(room.stage[10][9], TILE.CRACK);
-  assert.equal(room.stage[13][5], TILE.EMPTY);
-  assert.equal(room.stage[13][11], TILE.EMPTY);
+test("early courses teach a spring launch and a stomp on the way to the door", () => {
+  const springRoom = generateAdventureLevel(2);
+  const stompRoom = generateAdventureLevel(1);
+  assert.ok(springRoom.stage.flat().includes(TILE.SPRING), "the third course should introduce a spring");
+  assert.ok(stompRoom.stage.flat().includes(TILE.CRACK) || stompRoom.stage.flat().includes(TILE.ROCK), "the second course should include something to stomp");
+  assert.ok(springRoom.stage.flat().includes(TILE.KEY));
+  assert.ok(springRoom.stage[0].length > 20, "courses should run wider than the screen");
 });
 
 test("tile vocabulary stays canonical across enum, table, and art", () => {

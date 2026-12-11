@@ -37,8 +37,8 @@ static void test_tile_flags(void) {
 
     /* Out-of-range coordinates clamp to T_SOLID. */
     assert(stage_tile(99, 99) == T_SOLID);
-    assert(stage_tile(SCREEN_TILES_W, 0) == T_SOLID);
-    assert(stage_tile(0, SCREEN_TILES_H) == T_SOLID);
+    assert(stage_tile(MAP_W, 0) == T_SOLID);
+    assert(stage_tile(0, MAP_H) == T_SOLID);
 
     /* In-bounds reads return the actual tile. */
     stage[5][7] = T_SPIKE;
@@ -341,7 +341,7 @@ static void test_player_physics_primitives(void) {
 }
 
 static uint8_t key_is_in_one_tile_pocket(uint8_t x, uint8_t y) {
-    if (x == 0u || x >= (uint8_t)(SCREEN_TILES_W - 1u) || y >= (uint8_t)(SCREEN_TILES_H - 1u)) return 0;
+    if (x == 0u || x >= (uint8_t)(MAP_W - 1u) || y >= (uint8_t)(MAP_H - 1u)) return 0;
     return (uint8_t)(tile_is_pocket_solid(stage[y][x - 1u]) &&
                      tile_is_pocket_solid(stage[y][x + 1u]) &&
                      tile_is_pocket_solid(stage[y + 1u][x]));
@@ -369,13 +369,13 @@ static void test_adventure_levels(void) {
         world = (uint8_t)(level >> 4);
         local = (uint8_t)(level & 15u);
 
-        /* Exit tile always at (18, 16). */
-        assert(stage[16][18] == T_EXIT);
+        /* Door sits at the right end of the scrolling course. */
+        assert(stage[EXIT_Y][EXIT_X] == T_EXIT);
 
         /* At least one key tile somewhere on the stage. */
         found_key = 0;
-        for (y = 0; y < SCREEN_TILES_H && !found_key; y++) {
-            for (x = 0; x < SCREEN_TILES_W; x++) {
+        for (y = 0; y < MAP_H && !found_key; y++) {
+            for (x = 0; x < MAP_W; x++) {
                 if (stage[y][x] == T_KEY) {
                     found_key = 1;
                     assert(!key_is_in_one_tile_pocket(x, y));
@@ -387,18 +387,18 @@ static void test_adventure_levels(void) {
 
         /* Boundary walls. */
         assert(stage[CEILING_Y][0] == T_WALL);
-        assert(stage[CEILING_Y][SCREEN_TILES_W - 1] == T_WALL);
-        assert(stage[17][0] == T_WALL);
-        assert(stage[17][SCREEN_TILES_W - 1] == T_WALL);
+        assert(stage[CEILING_Y][MAP_W - 1] == T_WALL);
+        assert(stage[FLOOR_Y][0] == T_WALL);
+        assert(stage[FLOOR_Y][MAP_W - 1] == T_WALL);
 
         /* Exit pocket is clear of danger. */
-        assert(stage[16][15] != T_SPIKE && stage[16][15] != T_WATER);
-        assert(stage[16][17] != T_SPIKE && stage[16][17] != T_WATER);
+        assert(stage[EXIT_Y][EXIT_X - 1] != T_SPIKE && stage[EXIT_Y][EXIT_X - 1] != T_WATER);
+        assert(stage[EXIT_Y][EXIT_X - 2] != T_SPIKE && stage[EXIT_Y][EXIT_X - 2] != T_WATER);
 
         /* At least one platform-style tile is present. */
         found_platform = 0;
-        for (y = 0; y < SCREEN_TILES_H && !found_platform; y++) {
-            for (x = 0; x < SCREEN_TILES_W; x++) {
+        for (y = 0; y < MAP_H && !found_platform; y++) {
+            for (x = 0; x < MAP_W; x++) {
                 if (tile_is_platform(stage[y][x])) {
                     found_platform = 1;
                     break;
@@ -411,8 +411,8 @@ static void test_adventure_levels(void) {
         if (world == 0u && local < 8u) continue;
 
         mech_count = 0;
-        for (y = 0; y < SCREEN_TILES_H; y++) {
-            for (x = 0; x < SCREEN_TILES_W; x++) {
+        for (y = 0; y < MAP_H; y++) {
+            for (x = 0; x < MAP_W; x++) {
                 if (tile_is_mechanic(stage[y][x])) mech_count++;
             }
         }
@@ -432,7 +432,7 @@ static void test_adventure_levels(void) {
 
 static void test_panic_levels(void) {
     static const uint16_t depths[] = {0u, 1u, 5u, 10u, 25u, 50u};
-    uint8_t snapshot[SCREEN_TILES_H][SCREEN_TILES_W];
+    uint8_t snapshot[MAP_H][MAP_W];
     uint16_t i;
     uint8_t x;
     uint8_t y;
@@ -448,14 +448,14 @@ static void test_panic_levels(void) {
         uint16_t depth = depths[i];
         generate_panic(depth);
 
-        assert(stage[16][18] == T_EXIT);
-        assert(stage[13][4] == T_SWITCH);
-        assert(stage[12][6] == T_BUBBLE);
+        assert(stage[EXIT_Y][EXIT_X] == T_EXIT);
+        assert(stage[12][6] == T_SWITCH);
+        assert(stage[9][12] == T_BUBBLE);
 
         found_key = 0;
         danger_count = 0;
-        for (y = 0; y < SCREEN_TILES_H; y++) {
-            for (x = 0; x < SCREEN_TILES_W; x++) {
+        for (y = 0; y < MAP_H; y++) {
+            for (x = 0; x < MAP_W; x++) {
                 uint8_t t = stage[y][x];
                 if (t == T_KEY) {
                     found_key = 1;
@@ -482,6 +482,41 @@ static void test_panic_levels(void) {
     puts("PASS: test_panic_levels");
 }
 
+static void test_rescue_and_stomp(void) {
+    reset_common();
+
+    /* Standing beside an enemy, or rising into one, is not a stomp. */
+    assert(!falling_stomp(FIX(48), FIX(2), FIX(48)));
+    assert(!falling_stomp(FIX(40), FIX(-2), FIX(48)));
+    /* A fall that started above the enemy still counts after tunneling. */
+    assert(falling_stomp(FIX(32), FIX(4), FIX(48)));
+    assert(falling_stomp((int16_t)(FIX(48) - FIX(3)), FIX(6), FIX(48)));
+
+    player_x = FIX(64);
+    player_y = FIX(80);
+    stage[10][8] = T_SOLID;
+    assert(body_in_solid(player_x, player_y));
+    assert(eject_player());
+    assert(!body_in_solid(player_x, player_y));
+
+    player_x = FIX(64);
+    player_y = FIX(80);
+    stage[10][7] = T_SOLID;
+    stage[10][9] = T_SOLID;
+    assert(player_walled());
+    stage[10][9] = T_EMPTY;
+    assert(!player_walled());
+
+    /* Door touch is wider than the center-tile check, which stays strict. */
+    player_x = FIX(27);
+    player_y = FIX(40);
+    stage[5][4] = T_EXIT;
+    assert(player_touches_tile(T_EXIT));
+    assert(!player_overlaps_exit());
+
+    puts("PASS: test_rescue_and_stomp");
+}
+
 int main(void) {
     test_tile_flags();
     reset_common();
@@ -499,6 +534,9 @@ int main(void) {
     reset_common();
 
     test_player_physics_primitives();
+    reset_common();
+
+    test_rescue_and_stomp();
     reset_common();
 
     test_adventure_levels();

@@ -48,7 +48,7 @@ const TileBehavior tile_table[TILE_COUNT] = {
 /* Globals                                                            */
 /* ------------------------------------------------------------------ */
 
-uint8_t stage[SCREEN_TILES_H][SCREEN_TILES_W];
+uint8_t stage[MAP_H][MAP_W];
 Enemy enemies[MAX_ENEMIES];
 static SaveData save_data;
 
@@ -208,7 +208,7 @@ void save_data_blob(uint8_t **out_ptr, uint16_t *out_len) {
 /* ------------------------------------------------------------------ */
 
 uint8_t stage_tile(uint8_t x, uint8_t y) {
-    if ((x >= SCREEN_TILES_W) || (y >= SCREEN_TILES_H)) return T_SOLID;
+    if ((x >= MAP_W) || (y >= MAP_H)) return T_SOLID;
     return stage[y][x];
 }
 
@@ -252,7 +252,7 @@ uint8_t tile_at_fixed(int16_t fx, int16_t fy) {
     py = fy >> FP_SHIFT;
     tx = (int8_t)(px >> 3);
     ty = (int8_t)(py >> 3);
-    if ((tx < 0) || (ty < 0) || (tx >= SCREEN_TILES_W) || (ty >= SCREEN_TILES_H)) return T_SOLID;
+    if ((tx < 0) || (ty < 0) || (tx >= MAP_W) || (ty >= MAP_H)) return T_SOLID;
     return stage[(uint8_t)ty][(uint8_t)tx];
 }
 
@@ -314,6 +314,93 @@ uint8_t rect_overlap(int16_t ax, int16_t ay, uint8_t aw, uint8_t ah,
     return 1;
 }
 
+/* Probe the player body, not a single center point. A tile-sized embed
+ * (moving platform, switch gate, corner snap) has to be visible to rescue. */
+uint8_t body_in_solid(int16_t x, int16_t y) {
+    int16_t l;
+    int16_t r;
+    int16_t t;
+    int16_t b;
+    int16_t mx;
+    int16_t my;
+    l = (int16_t)(x + FIX(1));
+    r = (int16_t)(x + FIX(PLAYER_W - 2));
+    t = (int16_t)(y + FIX(1));
+    b = (int16_t)(y + FIX(PLAYER_H - 2));
+    mx = (int16_t)(x + FIX(PLAYER_W / 2));
+    my = (int16_t)(y + FIX(PLAYER_H / 2));
+    if (is_solid_tile(tile_at_fixed(l, t))) return 1;
+    if (is_solid_tile(tile_at_fixed(r, t))) return 1;
+    if (is_solid_tile(tile_at_fixed(l, b))) return 1;
+    if (is_solid_tile(tile_at_fixed(r, b))) return 1;
+    if (is_solid_tile(tile_at_fixed(mx, my))) return 1;
+    return 0;
+}
+
+/* Both neighboring tiles of the body center are solid. That is the shaft
+ * that a bounce cannot steer out of. One open side is not a trap. */
+uint8_t player_walled(void) {
+    uint8_t tx;
+    uint8_t ty;
+    tx = point_tile_x((int16_t)(player_x + FIX(PLAYER_W / 2)));
+    ty = point_tile_y((int16_t)(player_y + FIX(PLAYER_H / 2)));
+    if ((tx == 0u) || (tx >= (uint8_t)(MAP_W - 1u))) return 1;
+    if (!is_solid_tile(stage_tile((uint8_t)(tx - 1u), ty))) return 0;
+    if (!is_solid_tile(stage_tile((uint8_t)(tx + 1u), ty))) return 0;
+    return 1;
+}
+
+uint8_t player_touches_tile(uint8_t want) {
+    int16_t l;
+    int16_t r;
+    int16_t t;
+    int16_t b;
+    l = player_x;
+    r = (int16_t)(player_x + FIX(PLAYER_W - 1));
+    t = player_y;
+    b = (int16_t)(player_y + FIX(PLAYER_H - 1));
+    if (tile_at_fixed(l, t) == want) return 1;
+    if (tile_at_fixed(r, t) == want) return 1;
+    if (tile_at_fixed(l, b) == want) return 1;
+    if (tile_at_fixed(r, b) == want) return 1;
+    if (player_center_tile() == want) return 1;
+    return 0;
+}
+
+/* True when this frame's fall started above the enemy, even if a 6px step
+ * tunneled past the old 3px stomp window. Side bumps still hurt. */
+uint8_t falling_stomp(int16_t py, int16_t vy, int16_t ey) {
+    int16_t prev_feet;
+    if (vy <= 0) return 0;
+    prev_feet = (int16_t)(py - vy + FIX(PLAYER_H));
+    if (prev_feet <= (int16_t)(ey + FIX(3))) return 1;
+    if ((int16_t)(py + FIX(PLAYER_H - 2)) < (int16_t)(ey + FIX(4))) return 1;
+    return 0;
+}
+
+static const int8_t eject_ox[14] = { 0, -1, 1, 0, -2, 2, -4, 4, 0, -8, 8, 0, -8, 8 };
+static const int8_t eject_oy[14] = { -1, 0, 0, -2, -1, -1, 0, 0, -4, -2, -2, -8, -8, -8 };
+
+/* Push an embedded body to the nearest free spot. Returns 1 if it moved. */
+uint8_t eject_player(void) {
+    uint8_t i;
+    int16_t nx;
+    int16_t ny;
+    if (!body_in_solid(player_x, player_y)) return 0;
+    for (i = 0; i < 14u; i++) {
+        nx = (int16_t)(player_x + (int16_t)((int16_t)eject_ox[i] << FP_SHIFT));
+        ny = (int16_t)(player_y + (int16_t)((int16_t)eject_oy[i] << FP_SHIFT));
+        if (nx < FIX(8)) continue;
+        if (ny < FIX(16)) continue;
+        if (!body_in_solid(nx, ny)) {
+            player_x = nx;
+            player_y = ny;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Stage builders                                                     */
 /* ------------------------------------------------------------------ */
@@ -321,7 +408,7 @@ uint8_t rect_overlap(int16_t ax, int16_t ay, uint8_t aw, uint8_t ah,
 void add_platform(uint8_t x, uint8_t y, uint8_t w, uint8_t tile) {
     uint8_t i;
     for (i = 0; i < w; i++) {
-        if ((uint8_t)(x + i) < SCREEN_TILES_W) stage[y][x + i] = tile;
+        if ((uint8_t)(x + i) < MAP_W) stage[y][x + i] = tile;
     }
 }
 
@@ -347,7 +434,7 @@ void set_spawn_px(uint8_t x, uint8_t y) {
 void add_coin_line(uint8_t x, uint8_t y, uint8_t w) {
     uint8_t i;
     for (i = 0; i < w; i++) {
-        if (((uint8_t)(x + i) < SCREEN_TILES_W) && (y < SCREEN_TILES_H) && (stage[y][x + i] == T_EMPTY)) {
+        if (((uint8_t)(x + i) < MAP_W) && (y < MAP_H) && (stage[y][x + i] == T_EMPTY)) {
             stage[y][x + i] = T_COIN;
         }
     }
@@ -356,14 +443,14 @@ void add_coin_line(uint8_t x, uint8_t y, uint8_t w) {
 void add_hazard_line(uint8_t x, uint8_t y, uint8_t w, uint8_t tile) {
     uint8_t i;
     for (i = 0; i < w; i++) {
-        if (((uint8_t)(x + i) < SCREEN_TILES_W) && (y < SCREEN_TILES_H) && (stage[y][x + i] == T_EMPTY)) {
+        if (((uint8_t)(x + i) < MAP_W) && (y < MAP_H) && (stage[y][x + i] == T_EMPTY)) {
             stage[y][x + i] = tile;
         }
     }
 }
 
 void add_tile_if_empty(uint8_t x, uint8_t y, uint8_t tile) {
-    if ((x < SCREEN_TILES_W) && (y < SCREEN_TILES_H) && (stage[y][x] == T_EMPTY)) stage[y][x] = tile;
+    if ((x < MAP_W) && (y < MAP_H) && (stage[y][x] == T_EMPTY)) stage[y][x] = tile;
 }
 
 void add_platform_if_empty(uint8_t x, uint8_t y, uint8_t w, uint8_t tile) {
@@ -383,19 +470,19 @@ void add_route_step(uint8_t x, uint8_t y, uint8_t w, uint8_t tile) {
 
 void place_marker_down(uint8_t x, uint8_t y) {
     uint8_t my;
-    if ((x >= SCREEN_TILES_W) || (y <= (uint8_t)(CEILING_Y + 1u))) return;
+    if ((x >= MAP_W) || (y <= (uint8_t)(CEILING_Y + 1u))) return;
     my = (uint8_t)(y - 1u);
     if (stage[my][x] == T_EMPTY) stage[my][x] = T_ARROW_D;
 }
 
 void place_exit(uint8_t x, uint8_t y) {
-    if ((x >= SCREEN_TILES_W) || (y >= SCREEN_TILES_H)) return;
+    if ((x >= MAP_W) || (y >= MAP_H)) return;
     stage[y][x] = T_EXIT;
     place_marker_down(x, y);
 }
 
 void place_key(uint8_t x, uint8_t y) {
-    if ((x >= SCREEN_TILES_W) || (y >= SCREEN_TILES_H)) return;
+    if ((x >= MAP_W) || (y >= MAP_H)) return;
     stage[y][x] = T_KEY;
     place_marker_down(x, y);
 }
@@ -409,20 +496,17 @@ static void clear_if_platform(uint8_t x, uint8_t y) {
 }
 
 void soften_exit(void) {
-    clear_if_danger(15, 16);
-    clear_if_danger(16, 16);
-    clear_if_danger(17, 16);
-    clear_if_danger(16, 15);
-    clear_if_danger(17, 15);
-    clear_if_danger(18, 15);
-    place_marker_down(18, 16);
+    clear_if_danger((uint8_t)(EXIT_X - 2u), EXIT_Y);
+    clear_if_danger((uint8_t)(EXIT_X - 1u), EXIT_Y);
+    clear_if_danger(EXIT_X, (uint8_t)(EXIT_Y - 1u));
+    place_marker_down(EXIT_X, EXIT_Y);
 }
 
 void unpin_goal_tiles(void) {
     uint8_t x;
     uint8_t y;
-    for (y = (uint8_t)(CEILING_Y + 1u); y < 17u; y++) {
-        for (x = 1; x < 19u; x++) {
+    for (y = (uint8_t)(CEILING_Y + 1u); y < (uint8_t)(MAP_H - 1u); y++) {
+        for (x = 1; x < (uint8_t)(MAP_W - 1u); x++) {
             if (stage[y][x] == T_KEY) {
                 clear_if_platform((uint8_t)(x - 1u), y);
                 clear_if_platform((uint8_t)(x + 1u), y);
@@ -436,8 +520,8 @@ void fill_one_tile_pockets(void) {
     uint8_t x;
     uint8_t y;
     uint8_t tile;
-    for (y = (uint8_t)(CEILING_Y + 1u); y < 17u; y++) {
-        for (x = 1; x < 19u; x++) {
+    for (y = (uint8_t)(CEILING_Y + 1u); y < (uint8_t)(MAP_H - 1u); y++) {
+        for (x = 1; x < (uint8_t)(MAP_W - 1u); x++) {
             tile = stage[y][x];
             if ((tile == T_EMPTY || tile == T_COIN || tile == T_ARROW_D || tile == T_ARROW_R) &&
                 tile_is_pocket_solid(stage[(uint8_t)(y + 1u)][x]) &&
@@ -456,14 +540,14 @@ uint16_t rng_step(uint16_t seed) {
 void reset_common(void) {
     uint8_t x;
     uint8_t y;
-    for (y = 0; y < SCREEN_TILES_H; y++) {
-        for (x = 0; x < SCREEN_TILES_W; x++) stage[y][x] = T_EMPTY;
+    for (y = 0; y < MAP_H; y++) {
+        for (x = 0; x < MAP_W; x++) stage[y][x] = T_EMPTY;
     }
-    for (x = 0; x < SCREEN_TILES_W; x++) stage[CEILING_Y][x] = T_WALL;
-    for (x = 0; x < SCREEN_TILES_W; x++) stage[17][x] = T_WALL;
-    for (y = CEILING_Y; y < SCREEN_TILES_H; y++) {
+    for (x = 0; x < MAP_W; x++) stage[CEILING_Y][x] = T_WALL;
+    for (x = 0; x < MAP_W; x++) stage[FLOOR_Y][x] = T_WALL;
+    for (y = CEILING_Y; y < MAP_H; y++) {
         stage[y][0] = T_WALL;
-        stage[y][19] = T_WALL;
+        stage[y][MAP_W - 1u] = T_WALL;
     }
     enemy_count = 0;
     moving_active = 0;
@@ -480,13 +564,13 @@ void reset_common(void) {
     feedback_kind = FEEDBACK_NONE;
     feedback_timer = 0;
     level_time = 0;
-    set_spawn_px(18, 80);
+    set_spawn_px(24, 88);
 }
 
 void begin_room(uint8_t world) {
     level_world = world;
     reset_common();
-    place_exit(18, 16);
+    place_exit(EXIT_X, EXIT_Y);
 }
 
 void set_room_switch(uint8_t on) {
@@ -507,548 +591,160 @@ void sprinkle_coins(uint8_t seed, uint8_t count) {
     uint8_t x;
     uint8_t y;
     for (i = 0; i < count; i++) {
-        x = (uint8_t)(2u + ((uint8_t)(seed + i * 5u) % 16u));
-        y = (uint8_t)(4u + ((uint8_t)(seed + i * 3u) % 10u));
+        x = (uint8_t)(2u + ((uint8_t)(seed + i * 5u) % (uint8_t)(MAP_W - 4u)));
+        y = (uint8_t)(3u + ((uint8_t)(seed + i * 3u) % (uint8_t)(FLOOR_Y - 4u)));
         if (stage[y][x] == T_EMPTY) stage[y][x] = T_COIN;
     }
 }
 
-static uint8_t adventure_accent_tile(uint8_t world, uint8_t local) {
-    if (world == 1u) return T_TOGGLE;
-    if (world == 2u) return (local & 1u) ? T_CRACK : T_SOLID;
-    if (world == 3u) return (local & 1u) ? T_CONV_R : T_CONV_L;
-    if (world >= 4u) return (local & 1u) ? T_CRACK : T_CONV_R;
-    return (local & 1u) ? T_CRACK : T_SOLID;
+static uint8_t course_hazard(uint8_t world, uint8_t local) {
+    if (world == 2u || world >= 4u) return (local & 1u) ? T_WATER : T_SPIKE;
+    return T_SPIKE;
 }
 
-static void add_short_hop_gate(uint8_t x, uint8_t floor_y, uint8_t w, uint8_t ceiling_tile) {
-    add_platform_if_empty(x, floor_y, w, T_SOLID);
-    if (floor_y > 5u) add_platform_if_empty(x, (uint8_t)(floor_y - 4u), w, ceiling_tile);
-    if (floor_y > 3u) add_coin_line(x, (uint8_t)(floor_y - 1u), w);
+static void course_pad(uint8_t x, uint8_t y, uint8_t w, uint8_t tile) {
+    if ((y == 0u) || (y >= FLOOR_Y) || (x >= MAP_W)) return;
+    add_platform(x, y, w, tile);
+    if (y > 1u) add_coin_line(x, (uint8_t)(y - 1u), (w > 1u) ? (uint8_t)(w - 1u) : 1u);
 }
 
-static void add_opening_upper_route(uint8_t lane, uint8_t accent) {
-    if (lane == 0u) {
-        add_platform_if_empty(12, 7, 3, accent);
-        add_coin_line(12, 6, 2);
-    } else if (lane == 1u) {
-        add_platform_if_empty(5, 6, 3, accent);
-        add_coin_line(5, 5, 2);
-    } else if (lane == 2u) {
-        add_platform_if_empty(9, 8, 3, accent);
-        add_coin_line(9, 7, 2);
+static void course_pit(uint8_t x, uint8_t w, uint8_t tile) {
+    uint8_t i;
+    for (i = 0; i < w; i++) {
+        if ((uint8_t)(x + i) >= (uint8_t)(MAP_W - 2u)) return;
+        if (stage[EXIT_Y][x + i] == T_EMPTY) stage[EXIT_Y][x + i] = tile;
+    }
+}
+
+static void course_finale(void) {
+    course_pad(38, 12, 3, T_SOLID);
+    place_key(39, 11);
+    place_exit(EXIT_X, EXIT_Y);
+    soften_exit();
+    stage[11][5] = T_ARROW_R;
+}
+
+/* Five beats march right. The floor is a safety net; the fun line is the
+ * platforms, coin arcs, and short pits you have to bounce across. */
+static void place_chunk(uint8_t kind, uint8_t x, uint8_t world, uint8_t local, uint8_t i) {
+    uint8_t y;
+    uint8_t hazard;
+    uint8_t tile;
+    y = (uint8_t)(9u + ((uint8_t)(local + i) % 3u));
+    hazard = course_hazard(world, local);
+    tile = T_SOLID;
+    if (world == 1u || world >= 4u) tile = T_TOGGLE;
+    else if (world == 3u) tile = (i & 1u) ? T_CONV_R : T_CONV_L;
+    else if ((local + i) & 1u) tile = T_CRACK;
+
+    if (kind == 0u) {
+        course_pad(x, y, 3, T_SOLID);
+        course_pad((uint8_t)(x + 3u), (uint8_t)(y - 2u), 2, T_SOLID);
+    } else if (kind == 1u) {
+        course_pit(x, (uint8_t)(2u + (local & 1u)), hazard);
+        course_pad((uint8_t)(x + 3u), y, 3, T_SOLID);
+    } else if (kind == 2u) {
+        if (stage[12][x] == T_EMPTY) stage[12][x] = T_SPRING;
+        course_pit((uint8_t)(x + 1u), 2, hazard);
+        course_pad((uint8_t)(x + 3u), (uint8_t)(y - 1u), 3, T_SOLID);
+    } else if (kind == 3u) {
+        course_pad(x, y, 3, (local & 1u) ? T_ROCK : T_CRACK);
+        if (y > 2u) add_coin_line(x, (uint8_t)(y - 2u), 2);
+    } else if (kind == 4u) {
+        course_pad(x, 12, 4, T_SOLID);
+        add_platform(x, 8, 4, T_SOLID);
+        add_coin_line(x, 11, 3);
+    } else if (kind == 5u) {
+        if (stage[12][x] == T_EMPTY) stage[12][x] = T_SWITCH;
+        course_pad((uint8_t)(x + 2u), y, 3, T_TOGGLE);
+    } else if (kind == 6u) {
+        course_pit(x, 3, T_WATER);
+        if (stage[10][x] == T_EMPTY) stage[10][x] = T_BUBBLE;
+        course_pad((uint8_t)(x + 3u), y, 3, T_SOLID);
+    } else if (kind == 7u) {
+        stage[8][x] = (i & 1u) ? T_FAN_R : T_FAN_L;
+        course_pit((uint8_t)(x + 1u), 2, hazard);
+        course_pad((uint8_t)(x + 3u), y, 3, T_SOLID);
+    } else if (kind == 8u) {
+        course_pad(x, 12, 4, (i & 1u) ? T_CONV_R : T_CONV_L);
+        course_pad((uint8_t)(x + 3u), (uint8_t)(y - 1u), 2, T_SOLID);
     } else {
-        add_platform_if_empty(14, 6, 3, accent);
-        add_coin_line(14, 5, 2);
+        if (!moving_active) add_moving_platform(x, 8, 3, 1);
+        else course_pad(x, 8, 3, T_SOLID);
+        course_pad(x, 12, 3, T_SOLID);
     }
+    if ((i & 1u) == 0u) {
+        add_platform_if_empty((uint8_t)(x + 1u), (uint8_t)(5u + (local & 1u)), 2, tile);
+        add_coin_line((uint8_t)(x + 1u), (uint8_t)(4u + (local & 1u)), 2);
+    }
+    /* Low stepping stones keep a readable rightward line above the hazard lane. */
+    add_platform_if_empty(x, 12, 3, T_SOLID);
 }
 
-void enrich_adventure_room(uint8_t world, uint8_t local) {
-    uint8_t lane;
-    uint8_t tier;
-    uint8_t accent;
-    uint8_t danger;
-
-    lane = (uint8_t)(local & 3u);
-    tier = (uint8_t)(local >> 2u);
-    accent = adventure_accent_tile(world, local);
-    danger = (world == 2u || world >= 4u) ? ((local & 1u) ? T_WATER : T_SPIKE) : T_SPIKE;
-
-    if ((world == 0u) && (local < 8u)) {
-        return;
-    }
-
-    add_opening_upper_route(lane, accent);
-
-    if (tier >= 1u) {
-        add_stomp_route((uint8_t)(4u + lane), (uint8_t)(9u + (lane & 1u)), 2);
-    }
-
-    if (tier >= 2u) {
-        add_short_hop_gate((uint8_t)(8u + (lane & 1u)), 13, 3, accent);
-        add_hazard_line((uint8_t)(7u + lane), 16, 2, danger);
-    }
-
-    if (tier >= 3u) {
-        add_platform_if_empty((uint8_t)(4u + ((lane * 3u) & 7u)), (uint8_t)(5u + (lane & 1u)), 3, accent);
-        add_coin_line((uint8_t)(4u + ((lane * 3u) & 7u)), (uint8_t)(4u + (lane & 1u)), 2);
-        add_enemy((uint8_t)(11u + lane), 16, (local & 1u) ? -1 : 1);
-    }
-
-    if (world == 1u) {
-        if (tier >= 2u) stage[11][15u - lane] = T_SWITCH;
-        if (tier >= 3u) add_platform_if_empty((uint8_t)(9u + lane), 6, 3, T_TOGGLE);
-    } else if (world == 2u) {
-        if (tier >= 1u) add_tile_if_empty((uint8_t)(3u + lane), 10, T_BUBBLE);
-        if (tier >= 2u) add_tile_if_empty((uint8_t)(15u - lane), 8, (local & 1u) ? T_FAN_L : T_FAN_R);
-    } else if (world == 3u) {
-        if (tier >= 1u) add_tile_if_empty((uint8_t)(5u + lane), 13, T_SPRING);
-        if (tier >= 2u) add_platform_if_empty((uint8_t)(2u + lane), 6, 3, accent);
-    } else if (world >= 4u) {
-        if (tier >= 1u) add_tile_if_empty((uint8_t)(3u + lane), 10, T_BUBBLE);
-        if (tier >= 2u) add_tile_if_empty((uint8_t)(15u - lane), 8, (local & 1u) ? T_FAN_L : T_FAN_R);
-        if (tier >= 3u) add_stomp_route((uint8_t)(15u - lane), 12, 2);
-    }
+static uint8_t chunk_kind(uint8_t world, uint8_t local, uint8_t i) {
+    uint8_t pick;
+    pick = (uint8_t)((local + (uint8_t)(i * 3u) + world) % 10u);
+    if ((world == 0u) && (local < 3u)) return (uint8_t)((i + local) % 3u);
+    if (world == 1u) return (i & 1u) ? 5u : (pick == 6u ? 1u : pick);
+    if (world == 2u) return (i & 1u) ? 6u : (pick == 5u ? 7u : pick);
+    if (world == 3u) return (i & 1u) ? 8u : (pick == 5u ? 9u : pick);
+    return pick;
 }
 
-void build_tutorial_room(uint8_t local) {
-    if (local == 0u) {
-        add_platform(2, 14, 4, T_SOLID);
-        add_platform(7, 12, 3, T_SOLID);
-        add_platform(12, 10, 4, T_SOLID);
-        add_platform(15, 14, 2, T_SOLID);
-        add_hazard_line(8, 16, 2, T_SPIKE);
-        place_key(13, 9);
-        add_coin_line(7, 11, 3);
-        add_coin_line(12, 9, 3);
-        stage[13][6] = T_ARROW_R;
-    } else if (local == 1u) {
-        add_platform(2, 15, 4, T_SOLID);
-        add_short_hop_gate(7, 14, 4, T_CRACK);
-        add_platform(12, 12, 3, T_CRACK);
-        add_platform(14, 8, 3, T_SOLID);
-        add_hazard_line(6, 16, 3, T_SPIKE);
-        place_key(9, 13);
-        add_coin_line(12, 11, 2);
-        stage[13][6] = T_ARROW_R;
-    } else if (local == 2u) {
-        add_platform(2, 13, 4, T_SOLID);
-        add_platform(6, 9, 3, T_SOLID);
-        add_platform(10, 12, 3, T_SOLID);
-        add_platform(14, 8, 3, T_SOLID);
-        add_platform(15, 14, 2, T_SOLID);
-        add_hazard_line(7, 16, 4, T_SPIKE);
-        place_key(7, 8);
-        add_coin_line(10, 11, 3);
-        add_coin_line(14, 7, 2);
-        stage[16][17] = T_ARROW_R;
-    } else if (local == 3u) {
-        add_platform(2, 14, 4, T_SOLID);
-        add_platform(7, 11, 4, T_SOLID);
-        add_platform(12, 14, 5, T_SOLID);
-        add_platform(13, 9, 3, T_SOLID);
-        add_hazard_line(6, 16, 6, T_SPIKE);
-        place_key(8, 10);
-        add_coin_line(13, 13, 3);
-        add_coin_line(13, 8, 2);
-    } else if (local == 4u) {
-        add_platform(2, 14, 4, T_SOLID);
-        stage[14][6] = T_SPRING;
-        add_platform(8, 11, 5, T_SOLID);
-        add_platform(10, 7, 4, T_SOLID);
-        add_platform(14, 13, 3, T_SOLID);
-        add_hazard_line(8, 16, 3, T_SPIKE);
-        place_key(11, 10);
-        add_coin_line(8, 10, 3);
-        add_coin_line(14, 12, 2);
-    } else if (local == 5u) {
-        add_platform(2, 14, 4, T_SOLID);
-        add_stomp_route(6, 12, 3);
-        add_platform(10, 9, 3, T_CRACK);
-        add_platform(14, 14, 3, T_SOLID);
-        add_hazard_line(8, 16, 4, T_SPIKE);
-        place_key(11, 8);
-        add_coin_line(14, 13, 2);
-        stage[12][12] = T_ARROW_D;
-    } else if (local == 6u) {
-        add_platform(2, 14, 4, T_SOLID);
-        add_platform(5, 10, 3, T_SOLID);
-        add_platform(10, 12, 3, T_SOLID);
-        add_platform(14, 14, 3, T_SOLID);
-        add_hazard_line(8, 16, 4, T_SPIKE);
-        place_key(6, 9);
-        add_coin_line(10, 11, 3);
-        add_coin_line(14, 13, 2);
-        add_enemy(13, 16, -1);
-    } else {
-        set_room_switch(0);
-        add_platform(2, 14, 4, T_SOLID);
-        stage[14][4] = T_SWITCH;
-        add_platform(6, 10, 3, T_TOGGLE);
-        add_platform(10, 13, 3, T_SOLID);
-        add_platform(13, 8, 4, T_TOGGLE);
-        add_platform(15, 14, 2, T_SOLID);
-        add_hazard_line(8, 16, 4, T_SPIKE);
-        place_key(14, 7);
-        add_coin_line(10, 12, 3);
-        add_coin_line(13, 7, 3);
+static void build_course(uint8_t world, uint8_t local, uint8_t spice) {
+    uint8_t i;
+    uint8_t kind;
+    begin_room(world);
+    if ((world == 1u) || (world >= 4u)) set_room_switch(0);
+    set_spawn_px(24, 88);
+    course_pad(2, 12, 4, T_SOLID);
+    for (i = 0; i < 5u; i++) {
+        kind = chunk_kind(world, local, i);
+        if ((spice > 6u) && (i & 1u)) kind = 1u;
+        place_chunk(kind, (uint8_t)(8u + (uint8_t)(i * 6u)), world, local, i);
     }
-}
-
-void build_intro_room(uint8_t local) {
-    uint8_t route;
-    route = (uint8_t)(local & 7u);
-    if (route == 0u) {
-        add_platform(2, 14, 5, T_SOLID);
-        add_platform(9, 12, 4, T_SOLID);
-        add_platform(14, 8, 4, T_SOLID);
-        add_hazard_line(7, 16, 3, T_SPIKE);
-        place_key(15, 7);
-        add_coin_line(9, 11, 3);
-    } else if (route == 1u) {
-        add_platform(2, 15, 4, T_SOLID);
-        stage[15][7] = T_SPRING;
-        add_platform(11, 8, 5, T_SOLID);
-        add_hazard_line(9, 16, 4, T_SPIKE);
-        place_key(13, 7);
-    } else if (route == 2u) {
-        add_platform(2, 13, 5, T_SOLID);
-        add_platform(8, 10, 5, T_CRACK);
-        add_platform(12, 8, 4, T_SOLID);
-        add_platform(14, 13, 3, T_SOLID);
-        place_key(13, 7);
-        add_coin_line(8, 9, 3);
-    } else if (route == 3u) {
-        add_platform(2, 14, 5, T_SOLID);
-        add_platform(8, 11, 4, T_SOLID);
-        add_platform(12, 8, 3, T_SOLID);
-        add_platform(13, 14, 4, T_SOLID);
-        place_key(9, 10);
-        add_coin_line(12, 7, 2);
-        add_enemy(12, 16, -1);
-    } else if (route == 4u) {
-        set_room_switch(0);
-        add_platform(2, 14, 4, T_SOLID);
-        stage[14][4] = T_SWITCH;
-        add_platform(7, 11, 4, T_TOGGLE);
-        add_platform(13, 9, 4, T_SOLID);
-        place_key(15, 8);
-    } else if (route == 5u) {
-        add_platform(2, 15, 4, T_CONV_R);
-        add_platform(8, 12, 4, T_SOLID);
-        add_platform(13, 10, 4, T_SOLID);
-        stage[13][6] = T_SPIKE;
-        place_key(14, 9);
-        add_coin_line(8, 11, 4);
-    } else if (route == 6u) {
-        add_platform(2, 14, 5, T_SOLID);
-        add_platform(9, 12, 5, T_CRACK);
-        stage[15][15] = T_SPRING;
-        place_key(11, 11);
-        add_hazard_line(7, 16, 3, T_SPIKE);
-    } else {
-        add_platform(2, 14, 5, T_SOLID);
-        add_platform(8, 10, 4, T_SOLID);
-        add_platform(13, 13, 4, T_SOLID);
-        stage[9][14] = T_BUBBLE;
-        add_hazard_line(9, 16, 6, T_WATER);
-        place_key(9, 9);
-        add_enemy(14, 16, -1);
+    add_coin_line(14, 4, 3);
+    course_pad(16, 7, 3, T_SOLID);
+    if (local >= 4u) course_pad((uint8_t)(22u + (local & 3u)), 10, 2, T_ROCK);
+    if (local >= 8u) course_pit((uint8_t)(27u + (local & 3u)), 3, course_hazard(world, local));
+    if (local >= 12u) add_enemy((uint8_t)(4u + (local & 1u)), 11, (local & 1u) ? -1 : 1);
+    if (spice >= 2u) add_enemy(10, 11, -1);
+    if ((world == 2u) || (world >= 4u)) {
+        if (stage[9][12] == T_EMPTY) stage[9][12] = T_BUBBLE;
     }
-}
-
-void build_switch_room(uint8_t local) {
-    uint8_t route;
-    uint8_t band;
-    route = (uint8_t)(local & 3u);
-    band = (uint8_t)(local >> 2u);
-    set_room_switch(0);
-    add_platform(2, 14, 4, T_SOLID);
-    stage[14][4] = T_SWITCH;
-    if (route == 0u) {
-        add_platform(7, 12, 4, T_TOGGLE);
-        add_platform(12, 10, 3, T_TOGGLE);
-        add_platform(15, 13, 2, T_SOLID);
-        add_hazard_line(8, 16, 3, T_SPIKE);
-        place_key(13, 9);
-        add_coin_line(7, 11, 3);
-    } else if (route == 1u) {
-        add_platform(7, 11, 3, T_TOGGLE);
-        add_platform(11, 9, 4, T_SOLID);
-        add_platform(13, 13, 4, T_TOGGLE);
-        add_hazard_line(7, 16, 5, T_SPIKE);
-        place_key(12, 8);
-        add_coin_line(11, 8, 3);
-    } else if (route == 2u) {
-        add_platform(6, 13, 4, T_TOGGLE);
-        add_platform(10, 10, 3, T_TOGGLE);
-        add_platform(14, 12, 3, T_SOLID);
-        add_platform(9, 7, 4, T_SOLID);
-        stage[15][15] = T_SPRING;
-        add_hazard_line(8, 16, 4, T_SPIKE);
-        place_key(11, 9);
-        add_coin_line(6, 12, 3);
-    } else {
-        add_platform(6, 12, 3, T_TOGGLE);
-        add_platform(10, 10, 3, T_SOLID);
-        add_platform(13, 8, 4, T_TOGGLE);
-        add_platform(14, 13, 3, T_SOLID);
-        add_hazard_line(6, 16, 6, T_SPIKE);
-        place_key(14, 7);
-        add_enemy(10, 16, 1);
+    if ((world == 1u) || (world >= 4u)) stage[12][6] = T_SWITCH;
+    if (world == 3u) {
+        course_pad(30, 12, 4, T_CONV_R);
+        course_pad(34, 10, 3, T_CONV_L);
+        course_pad(20, 12, 4, T_CONV_R);
     }
-    if (band == 1u) {
-        add_stomp_route((uint8_t)(12u - route), (uint8_t)(12u - (route & 1u)), 2);
-        add_platform_if_empty((uint8_t)(4u + route), 8, 2, T_TOGGLE);
-    } else if (band == 2u) {
-        add_short_hop_gate((uint8_t)(5u + route), 13, 2, T_TOGGLE);
-        add_tile_if_empty((uint8_t)(15u - route), 10, T_SWITCH);
-    } else if (band >= 3u) {
-        add_platform_if_empty((uint8_t)(4u + ((route * 3u) & 7u)), (uint8_t)(5u + (route & 1u)), 3, T_TOGGLE);
-        add_stomp_route((uint8_t)(10u + route), 11, 2);
-        add_tile_if_empty((uint8_t)(5u + route), 9, T_SWITCH);
+    if (world >= 4u) {
+        course_pad(32, 12, 3, T_TOGGLE);
+        if (stage[8][18] == T_EMPTY) stage[8][18] = T_FAN_R;
     }
-    if (local >= 8u) {
-        stage[11][15u - (local & 3u)] = T_SWITCH;
-        add_enemy((uint8_t)(8u + (local & 3u)), 16, (local & 1u) ? -1 : 1);
+    /* Hazard lane: falling off the bounce path hurts. The opening and the
+     * door pocket stay clean so spawn and the exit are never cheap deaths. */
+    {
+        uint8_t hx;
+        uint8_t hazard;
+        hazard = course_hazard(world, local);
+        for (hx = 10; hx < 43u; hx++) {
+            if (stage[EXIT_Y][hx] == T_EMPTY) stage[EXIT_Y][hx] = hazard;
+        }
     }
-}
-
-void build_water_room(uint8_t local) {
-    uint8_t route;
-    uint8_t band;
-    route = (uint8_t)(local & 3u);
-    band = (uint8_t)(local >> 2u);
-    add_platform(2, 14, 4, T_SOLID);
-    if (route == 0u) {
-        add_hazard_line(6, 16, 8, T_WATER);
-        add_platform(8, 12, 4, T_SOLID);
-        stage[12][3] = T_BUBBLE;
-        place_key(9, 11);
-        add_coin_line(11, 11, 3);
-    } else if (route == 1u) {
-        add_hazard_line(5, 16, 5, T_WATER);
-        add_hazard_line(13, 16, 3, T_WATER);
-        stage[10][5] = T_FAN_R;
-        add_platform(10, 11, 4, T_SOLID);
-        place_key(12, 10);
-    } else if (route == 2u) {
-        add_hazard_line(6, 16, 9, T_WATER);
-        stage[13][4] = T_BUBBLE;
-        stage[9][15] = T_FAN_L;
-        add_platform(5, 12, 3, T_SOLID);
-        add_platform(8, 9, 4, T_SOLID);
-        place_key(9, 8);
-        add_enemy(13, 16, -1);
-    } else {
-        add_hazard_line(4, 16, 4, T_WATER);
-        add_hazard_line(11, 16, 5, T_WATER);
-        stage[15][6] = T_SPRING;
-        stage[8][14] = (local & 4u) ? T_FAN_L : T_FAN_R;
-        add_platform(10, 8, 5, T_SOLID);
-        stage[12][3] = T_BUBBLE;
-        place_key(12, 7);
-    }
-    if (band == 1u) {
-        add_platform_if_empty((uint8_t)(6u + route), (uint8_t)(7u + (route & 1u)), 3, (route & 1u) ? T_CRACK : T_SOLID);
-        add_coin_line((uint8_t)(6u + route), (uint8_t)(6u + (route & 1u)), 2);
-        add_tile_if_empty((uint8_t)(13u - route), 11, T_BUBBLE);
-    } else if (band == 2u) {
-        add_short_hop_gate((uint8_t)(5u + route), 13, 2, (route & 1u) ? T_CRACK : T_SOLID);
-        add_tile_if_empty((uint8_t)(15u - route), 8, (route & 1u) ? T_FAN_L : T_FAN_R);
-    } else if (band >= 3u) {
-        add_platform_if_empty((uint8_t)(4u + route), (uint8_t)(6u + (route & 1u)), 3, (route & 1u) ? T_CRACK : T_SOLID);
-        add_coin_line((uint8_t)(4u + route), (uint8_t)(5u + (route & 1u)), 2);
-        add_tile_if_empty((uint8_t)(6u + route), 11, T_BUBBLE);
-        add_tile_if_empty((uint8_t)(15u - route), 6, (route & 1u) ? T_FAN_L : T_FAN_R);
-    }
-    if (local >= 8u) add_hazard_line((uint8_t)(7u + (local & 3u)), 15, 2, T_SPIKE);
-}
-
-void build_motion_room(uint8_t local) {
-    uint8_t route;
-    uint8_t band;
-    route = (uint8_t)(local & 3u);
-    band = (uint8_t)(local >> 2u);
-    add_platform(2, 14, 4, (local & 1u) ? T_CONV_R : T_CONV_L);
-    if (route == 0u) {
-        add_platform(8, 12, 5, T_CONV_R);
-        add_platform(14, 9, 4, T_SOLID);
-        place_key(15, 8);
-    } else if (route == 1u) {
-        add_platform(7, 10, 4, T_CONV_L);
-        add_platform(12, 13, 5, T_CONV_R);
-        add_hazard_line(6, 16, 4, T_SPIKE);
-        place_key(8, 9);
-    } else if (route == 2u) {
-        add_platform(5, 12, 4, T_SOLID);
-        add_platform(13, 8, 4, T_CONV_L);
-        stage[14][10] = T_FAN_R;
-        place_key(14, 7);
-        add_coin_line(5, 11, 3);
-    } else {
-        add_platform(4, 11, 3, T_CRACK);
-        add_platform(12, 10, 4, T_CONV_R);
-        stage[13][15] = T_SPRING;
-        add_hazard_line(8, 16, 4, T_SPIKE);
-        place_key(13, 9);
-    }
-    if (local >= 4u) {
-        add_moving_platform((uint8_t)(6u + (local & 3u)),
-                            (uint8_t)((local & 4u) ? 7u : 8u),
-                            3,
-                            (local & 1u) ? 1 : -1);
-    }
-    if (band == 1u) {
-        add_platform_if_empty((uint8_t)(4u + route), 7, 3, (route & 1u) ? T_CONV_R : T_CONV_L);
-        add_coin_line((uint8_t)(4u + route), 6, 2);
-    } else if (band == 2u) {
-        add_short_hop_gate((uint8_t)(7u + (route & 1u)), 13, 3, (route & 1u) ? T_CONV_R : T_CONV_L);
-        add_tile_if_empty((uint8_t)(14u - route), 8, (route & 1u) ? T_FAN_L : T_FAN_R);
-    } else if (band >= 3u) {
-        add_platform_if_empty((uint8_t)(3u + route), (uint8_t)(5u + (route & 1u)), 3, (route & 1u) ? T_CONV_R : T_CONV_L);
-        add_stomp_route((uint8_t)(12u - (route & 1u)), 11, 2);
-        add_tile_if_empty((uint8_t)(15u - route), 7, (route & 1u) ? T_FAN_L : T_FAN_R);
-    }
-    if (local >= 10u) add_enemy((uint8_t)(10u + (local & 3u)), 16, (local & 1u) ? -1 : 1);
-}
-
-void build_mixed_room(uint8_t local) {
-    uint8_t route;
-    uint8_t band;
-    route = (uint8_t)(local & 7u);
-    band = (uint8_t)(local >> 2u);
-    set_room_switch(0);
-    add_platform(2, 14, 4, T_SOLID);
-    stage[14][4] = T_SWITCH;
-    if (route == 0u) {
-        add_platform(7, 12, 4, T_TOGGLE);
-        add_platform(12, 9, 4, T_CRACK);
-        stage[11][5] = T_BUBBLE;
-        add_hazard_line(8, 16, 5, T_SPIKE);
-        place_key(13, 8);
-    } else if (route == 1u) {
-        add_hazard_line(5, 16, 8, T_WATER);
-        stage[12][3] = T_BUBBLE;
-        stage[10][14] = T_FAN_L;
-        add_platform(6, 13, 2, T_TOGGLE);
-        add_platform(9, 10, 4, T_CONV_R);
-        place_key(10, 9);
-        add_enemy(14, 16, -1);
-    } else if (route == 2u) {
-        stage[14][6] = T_SPRING;
-        stage[11][5] = T_BUBBLE;
-        add_platform(9, 9, 5, T_TOGGLE);
-        stage[13][4] = T_SWITCH;
-        add_hazard_line(7, 16, 4, T_SPIKE);
-        place_key(11, 8);
-    } else if (route == 3u) {
-        add_platform(5, 12, 4, T_CRACK);
-        add_platform(9, 13, 2, T_TOGGLE);
-        add_platform(12, 10, 5, T_CONV_L);
-        add_hazard_line(7, 16, 3, T_WATER);
-        place_key(14, 9);
-        add_enemy(9, 16, 1);
-    } else if (route == 4u) {
-        add_hazard_line(6, 16, 6, T_SPIKE);
-        stage[13][3] = T_BUBBLE;
-        add_moving_platform(8, 10, 3, 1);
-        add_platform(12, 13, 3, T_TOGGLE);
-        place_key(9, 9);
-    } else if (route == 5u) {
-        add_platform(5, 12, 2, T_TOGGLE);
-        add_platform(7, 13, 4, T_CONV_R);
-        stage[11][15] = T_FAN_L;
-        add_platform(12, 8, 4, T_CRACK);
-        add_hazard_line(5, 16, 4, T_WATER);
-        place_key(14, 7);
-        add_enemy(13, 16, -1);
-    } else if (route == 6u) {
-        stage[14][4] = T_SWITCH;
-        add_platform(7, 12, 3, T_TOGGLE);
-        add_platform(11, 9, 4, T_TOGGLE);
-        stage[15][14] = T_SPRING;
-        add_hazard_line(7, 16, 5, T_WATER);
-        place_key(12, 8);
-    } else {
-        add_platform(6, 12, 4, T_CRACK);
-        add_platform(10, 9, 2, T_TOGGLE);
-        add_platform(12, 11, 5, T_CONV_R);
-        add_hazard_line(5, 16, 4, T_SPIKE);
-        add_hazard_line(12, 16, 4, T_WATER);
-        stage[10][4] = T_BUBBLE;
-        place_key(13, 10);
-        add_enemy(8, 16, 1);
-        add_enemy(14, 16, -1);
-    }
-    if (band == 2u) {
-        add_short_hop_gate((uint8_t)(5u + (route & 3u)), 13, 2, T_TOGGLE);
-        add_tile_if_empty((uint8_t)(15u - (route & 3u)), 8, (route & 1u) ? T_FAN_L : T_FAN_R);
-    } else if (band >= 3u) {
-        add_platform_if_empty((uint8_t)(4u + ((route * 2u) & 7u)), (uint8_t)(5u + (route & 1u)), 3,
-                              (route & 1u) ? T_CRACK : T_TOGGLE);
-        add_stomp_route((uint8_t)(11u + (route & 1u)), 11, 2);
-        add_tile_if_empty((uint8_t)(15u - (route & 3u)), 7, (route & 1u) ? T_FAN_L : T_FAN_R);
-    }
+    course_finale();
+    unpin_goal_tiles();
+    fill_one_tile_pockets();
+    soften_exit();
 }
 
 void generate_adventure(uint8_t level) {
-    uint8_t local;
-    uint8_t world;
-    world = (uint8_t)(level >> 4);
-    local = (uint8_t)(level & 15u);
-    begin_room(world);
-    if ((world == 0u) && (local < 8u)) {
-        build_tutorial_room(local);
-    } else if (world == 0u) {
-        build_intro_room(local);
-    } else if (world == 1u) {
-        build_switch_room(local);
-    } else if (world == 2u) {
-        build_water_room(local);
-    } else if (world == 3u) {
-        build_motion_room(local);
-    } else {
-        build_mixed_room(local);
-    }
-    enrich_adventure_room(world, local);
-    unpin_goal_tiles();
-    fill_one_tile_pockets();
-    soften_exit();
+    build_course((uint8_t)(level >> 4), (uint8_t)(level & 15u), 0);
 }
 
 void generate_panic(uint16_t depth) {
-    uint16_t seed;
-    uint8_t i;
-    uint8_t danger;
-    uint8_t x;
-    uint8_t y;
-    uint8_t key_x;
-    uint8_t key_y;
-    uint8_t support_x;
-    seed = (uint16_t)(depth * 97u + 31u);
-    danger = (uint8_t)(depth / 10u);
-    if (danger > 5u) danger = 5u;
-    begin_room(4);
-    set_spawn_px(18, 92);
-    set_room_switch((uint8_t)((depth & 1u) == 0u));
-    add_platform(2, 14, 4, T_SOLID);
-    add_platform(13, 14, 3, (depth & 1u) ? T_CONV_L : T_CONV_R);
-
-    for (i = 0; i < 4u; i++) {
-        seed = rng_step(seed);
-        x = (uint8_t)(5u + (seed % 10u));
-        seed = rng_step(seed);
-        y = (uint8_t)(6u + (seed % 8u));
-        add_platform(x, y, (uint8_t)(3u + (seed % 4u)), (i == 2u) ? T_TOGGLE : ((depth & 3u) == i) ? T_CRACK : T_SOLID);
-    }
-
-    key_x = (uint8_t)(5u + (depth % 10u));
-    key_y = (uint8_t)(4u + (depth & 1u));
-    support_x = (uint8_t)(key_x - 1u);
-    place_key(key_x, key_y);
-    add_platform_if_empty(support_x, (uint8_t)(key_y + 1u), 3, (depth & 2u) ? T_CRACK : T_SOLID);
-    stage[13][4] = T_SWITCH;
-    stage[8][15] = (depth & 1u) ? T_FAN_L : T_FAN_R;
-    stage[12][6] = T_BUBBLE;
-    if (danger >= 1u) add_stomp_route((uint8_t)(9u + (depth & 3u)), 10, 2);
-    if (danger >= 3u) add_platform_if_empty((uint8_t)(4u + (depth & 3u)), 7, 2, T_CONV_R);
-    sprinkle_coins((uint8_t)seed, (uint8_t)(4u + danger));
-
-    for (i = 0; i < (uint8_t)(3u + danger); i++) {
-        seed = rng_step(seed);
-        x = (uint8_t)(6u + (seed % 10u));
-        y = (uint8_t)(16u - (i & 1u));
-        if (x > 14u) x = 14u;
-        if (stage[y][x] == T_EMPTY) stage[y][x] = ((i + depth) & 1u) ? T_SPIKE : T_WATER;
-    }
-    for (i = 0; i < (uint8_t)(1u + (danger / 2u)); i++) {
-        add_enemy((uint8_t)(7u + ((seed + i * 5u) % 8u)), 16, (i & 1u) ? 1 : -1);
-    }
-    if (danger >= 2u) {
-        add_moving_platform((uint8_t)(7u + (depth & 3u)), 7, 3, 1);
-    }
-    unpin_goal_tiles();
-    fill_one_tile_pockets();
-    soften_exit();
+    uint8_t spice;
+    spice = (uint8_t)(depth / 4u);
+    if (spice > 12u) spice = 12u;
+    build_course(4, (uint8_t)(depth & 15u), spice);
 }

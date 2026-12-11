@@ -20,10 +20,14 @@
 
 import { TILE, TILE_PX, tileIsSolid, tileIsDanger } from "./level-debug.js";
 
-const FLOOR_Y_MIN = 3;
-const FLOOR_Y_MAX = 17;
-const ROOM_X_MIN = 1;
-const ROOM_X_MAX = 18;
+function roomSpan(room) {
+  return {
+    xMin: 1,
+    xMax: room.stage[0].length - 2,
+    yMin: 1,
+    yMax: room.stage.length - 1
+  };
+}
 
 function nodeKey(node) {
   return `${node.x},${node.y},${node.switchOn ? 1 : 0}`;
@@ -42,7 +46,8 @@ function landingAt(room, x, y, switchOn) {
 /* A "surface" is a solid tile at (x, supportY) with a non-solid, non-danger
  * tile directly above it. Player feet sit on supportY, head occupies y-1. */
 function isSurface(room, x, supportY, switchOn) {
-  if (x < ROOM_X_MIN || x > ROOM_X_MAX || supportY <= FLOOR_Y_MIN - 1 || supportY > FLOOR_Y_MAX) return false;
+  const span = roomSpan(room);
+  if (x < span.xMin || x > span.xMax || supportY <= span.yMin || supportY > span.yMax) return false;
   if (!tileIsSolid(room.stage[supportY][x], switchOn)) return false;
   const headTile = room.stage[supportY - 1][x];
   return !tileIsSolid(headTile, switchOn) && !tileIsDanger(headTile);
@@ -79,13 +84,14 @@ export function startNodes(room) {
 /* Surfaces adjacent to (below or beside) the goal tile. Both switch states
  * are considered because the player may need to flip the switch first. */
 export function targetNodes(room, targetTile) {
+  const span = roomSpan(room);
   const candidates = [];
-  for (let y = FLOOR_Y_MIN; y < room.stage.length - 1; y += 1) {
-    for (let x = ROOM_X_MIN; x < room.stage[y].length - 1; x += 1) {
+  for (let y = span.yMin; y < room.stage.length - 1; y += 1) {
+    for (let x = span.xMin; x < room.stage[y].length - 1; x += 1) {
       if (room.stage[y][x] !== targetTile) continue;
       for (const switchOn of [false, true]) {
         for (let sx = x - 1; sx <= x + 1; sx += 1) {
-          for (let sy = y + 1; sy <= Math.min(FLOOR_Y_MAX, y + 4); sy += 1) {
+          for (let sy = y + 1; sy <= Math.min(span.yMax, y + 4); sy += 1) {
             if (isSurface(room, sx, sy, switchOn)) candidates.push(nodeKey(landingAt(room, sx, sy, switchOn)));
           }
         }
@@ -115,9 +121,10 @@ function canMove(room, from, to) {
 }
 
 function neighbors(room, node) {
+  const span = roomSpan(room);
   const out = [];
-  for (let y = FLOOR_Y_MIN; y <= FLOOR_Y_MAX; y += 1) {
-    for (let x = ROOM_X_MIN; x < ROOM_X_MAX + 1; x += 1) {
+  for (let y = span.yMin; y <= span.yMax; y += 1) {
+    for (let x = span.xMin; x <= span.xMax; x += 1) {
       if (!isSurface(room, x, y, node.switchOn)) continue;
       if (canMove(room, node, { x, y })) out.push(landingAt(room, x, y, node.switchOn));
     }
@@ -180,8 +187,9 @@ export function roomIsSolvable(room) {
 export function findOneTilePockets(room) {
   const traps = [];
   for (const switchOn of [false, true]) {
-    for (let y = FLOOR_Y_MIN; y < FLOOR_Y_MAX; y += 1) {
-      for (let x = ROOM_X_MIN; x < ROOM_X_MAX + 1; x += 1) {
+    const span = roomSpan(room);
+    for (let y = span.yMin; y < span.yMax; y += 1) {
+      for (let x = span.xMin; x <= span.xMax; x += 1) {
         if (isOneTilePocket(room, x, y, switchOn)) traps.push({ x, y, switchOn });
       }
     }

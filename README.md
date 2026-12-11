@@ -1,6 +1,6 @@
 # Pogo Panic
 
-A tiny Game Boy arcade platformer built with GBDK-2020. The player is always bouncing on a pogo stick; steer left/right, stomp with A to break cracked blocks and rocks, use B to tilt/short-hop, and grab the golden battery before reaching the exit.
+A tiny Game Boy arcade platformer built with GBDK-2020. The player is always bouncing on a pogo stick across side-scrolling courses; steer left/right, stomp with A to break cracked blocks and rocks, use B to tilt in the air or short-hop on landing, and grab the key before reaching the exit on the right. Every 10 coins grants a bubble shield.
 
 **Play it in your browser:** https://briansunter.github.io/pogo-panic/
 
@@ -32,7 +32,7 @@ Controls:
 
 - Arrow Left / Arrow Right: steer
 - A: stomp / break cracked blocks and rocks
-- B: tilt / short hop
+- B: tilt in the air, or hold to short-hop on landing
 - Enter: start / pause
 
 ## Test

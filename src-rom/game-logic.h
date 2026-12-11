@@ -11,12 +11,18 @@
 #define LEVELS_PER_WORLD 16
 #define SCREEN_TILES_W 20
 #define SCREEN_TILES_H 18
+/* Horizontal courses. The view is one screen; the map scrolls under it. */
+#define MAP_W 48
+#define MAP_H 16
+#define FLOOR_Y 15
+#define EXIT_X 46
+#define EXIT_Y 14
 #define FP_SHIFT 4
 #define TILE_PX 8
 #define PLAYER_W 6
 #define PLAYER_H 8
 #define MAX_ENEMIES 5
-#define CEILING_Y 2
+#define CEILING_Y 0
 #define SAVE_MAGIC 0x5047u
 #define SAVE_VERSION 1u
 
@@ -152,7 +158,7 @@ extern const TileBehavior tile_table[TILE_COUNT];
 /* Globals                                                            */
 /* ------------------------------------------------------------------ */
 
-extern uint8_t stage[SCREEN_TILES_H][SCREEN_TILES_W];
+extern uint8_t stage[MAP_H][MAP_W];
 extern Enemy enemies[MAX_ENEMIES];
 
 extern uint8_t game_mode;
@@ -225,6 +231,11 @@ uint8_t player_overlaps_exit(void);
 void clamp_player_vx(void);
 uint8_t rect_overlap(int16_t ax, int16_t ay, uint8_t aw, uint8_t ah,
                      int16_t bx, int16_t by, uint8_t bw, uint8_t bh);
+uint8_t body_in_solid(int16_t x, int16_t y);
+uint8_t player_walled(void);
+uint8_t player_touches_tile(uint8_t want);
+uint8_t falling_stomp(int16_t py, int16_t vy, int16_t ey);
+uint8_t eject_player(void);
 
 void add_platform(uint8_t x, uint8_t y, uint8_t w, uint8_t tile);
 void add_enemy(uint8_t tx, uint8_t ty, int8_t vx);
@@ -251,13 +262,6 @@ void begin_room(uint8_t world);
 
 uint16_t rng_step(uint16_t seed);
 
-void enrich_adventure_room(uint8_t world, uint8_t local);
-void build_tutorial_room(uint8_t local);
-void build_intro_room(uint8_t local);
-void build_switch_room(uint8_t local);
-void build_water_room(uint8_t local);
-void build_motion_room(uint8_t local);
-void build_mixed_room(uint8_t local);
 void generate_adventure(uint8_t level);
 void generate_panic(uint16_t depth);
 

@@ -4,7 +4,7 @@
 
 - Pogo Panic: a DMG Game Boy arcade platformer where the player is always bouncing on a pogo stick.
 - Pogo Panic controls: left/right steer, A stomps, B tilts or short-hops, and Start pauses or confirms.
-- Adventure room: one of the curated fixed rooms in the 80-room Adventure mode.
+- Adventure course: one of the 80 side-scrolling stages. Each course is wider than the screen; the camera follows the pogo toward the door on the right.
 - Panic room: an endless generated room with safer spawn constraints and increasing hazard pressure.
 - Time Trial: a mode that reuses Adventure rooms while recording best time.
 - Goal sequence: collect the battery, then enter the exit door.

@@ -132,11 +132,11 @@ function drawTile(ctx, tile, x, y, switchOn = true) {
 
 const PLAYER_SPRITE = [
   "  ###   ",
-  "  ###   ",
+  " #+#+#  ",
   " #####  ",
-  "  ###   ",
-  "  # #   ",
-  "   #    ",
+  "  #+#   ",
+  " ### #  ",
+  " #*#*#  ",
   "  ###   ",
   "   #    "
 ];
@@ -154,13 +154,15 @@ function drawDebugPlayer(ctx, x, y) {
 }
 
 export function drawLevelCanvas(canvas, room, scale = 1) {
-  canvas.width = SCREEN_TILES_W * TILE_PX;
-  canvas.height = SCREEN_TILES_H * TILE_PX;
+  const tilesW = room.stage[0].length;
+  const tilesH = room.stage.length;
+  canvas.width = tilesW * TILE_PX;
+  canvas.height = tilesH * TILE_PX;
   canvas.style.setProperty("--debug-scale", String(scale));
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  for (let y = 0; y < SCREEN_TILES_H; y += 1) {
-    for (let x = 0; x < SCREEN_TILES_W; x += 1) {
+  for (let y = 0; y < tilesH; y += 1) {
+    for (let x = 0; x < tilesW; x += 1) {
       drawTile(ctx, room.stage[y][x], x * TILE_PX, y * TILE_PX, room.switchOn);
     }
   }

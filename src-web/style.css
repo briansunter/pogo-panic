@@ -477,8 +477,8 @@ canvas {
 }
 
 .level-debug-canvas {
-  width: 160px;
-  aspect-ratio: 160 / 144;
+  width: 100%;
+  height: auto;
   border-radius: 3px;
   background: #f8f8f8;
   image-rendering: pixelated;
@@ -487,7 +487,7 @@ canvas {
 }
 
 .level-debug-canvas.is-large {
-  width: min(100%, 640px);
+  width: min(100%, 960px);
 }
 
 .level-debug-card-label {
